@@ -13,6 +13,14 @@ function extractShortcode(targetUrl: string): string | null {
   return match ? match[1] : null;
 }
 
+function cleanInstagramUrl(url: string | null): string {
+  if (!url) return "";
+  // Strip Instagram CDN cropping transform parameters (stp=c288.0.864.864a_...)
+  let clean = url.replace(/stp=[^&]+&?/gi, "");
+  clean = clean.replace(/\?&/, "?").replace(/&&/, "&").replace(/&\s*$/, "");
+  return clean;
+}
+
 async function fetchInstagramMedia(targetUrl: string) {
   try {
     const shortcode = extractShortcode(targetUrl);
@@ -62,8 +70,8 @@ async function fetchInstagramMedia(targetUrl: string) {
           html.match(/content="([^"]+)"[^>]*property="og:description"/i);
 
         if (ogImage || ogVideo) {
-          const rawVideo = ogVideo ? ogVideo[1].replace(/&amp;/g, "&") : null;
-          const rawImage = ogImage ? ogImage[1].replace(/&amp;/g, "&") : null;
+          const rawVideo = ogVideo ? cleanInstagramUrl(ogVideo[1].replace(/&amp;/g, "&")) : null;
+          const rawImage = ogImage ? cleanInstagramUrl(ogImage[1].replace(/&amp;/g, "&")) : null;
 
           let rawTitle = ogTitle
             ? ogTitle[1]
@@ -148,8 +156,8 @@ async function fetchInstagramMedia(targetUrl: string) {
           const authorMatch = html.match(/class="UsernameText"[^>]*>([^<]+)</i);
 
           if (imgMatch || videoMatch) {
-            const rawImage = imgMatch ? imgMatch[1].replace(/&amp;/g, "&") : null;
-            const rawVideo = videoMatch ? videoMatch[1].replace(/&amp;/g, "&") : null;
+            const rawImage = imgMatch ? cleanInstagramUrl(imgMatch[1].replace(/&amp;/g, "&")) : null;
+            const rawVideo = videoMatch ? cleanInstagramUrl(videoMatch[1].replace(/&amp;/g, "&")) : null;
             const author = authorMatch ? authorMatch[1].trim() : "instagram_creator";
 
             let title = captionMatch
