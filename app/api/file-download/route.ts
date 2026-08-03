@@ -9,13 +9,31 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Missing media URL" }, { status: 400 });
   }
 
+  // Handle Base64 Data URIs (e.g. data:image/png;base64,...)
+  if (mediaUrl.startsWith("data:")) {
+    const match = mediaUrl.match(/^data:([^;]+);base64,(.+)$/);
+    if (match) {
+      const contentType = match[1];
+      const buffer = Buffer.from(match[2], "base64");
+      return new NextResponse(buffer, {
+        status: 200,
+        headers: {
+          "Content-Type": contentType,
+          "Content-Disposition": `attachment; filename="${encodeURIComponent(filename)}"`,
+          "Cache-Control": "no-cache, no-store, must-revalidate",
+        },
+      });
+    }
+  }
+
   try {
     const validUrl = new URL(mediaUrl);
 
     const res = await fetch(validUrl.toString(), {
       headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        Referer: "https://www.tiktok.com/",
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        Referer: "https://www.instagram.com/",
       },
     });
 
