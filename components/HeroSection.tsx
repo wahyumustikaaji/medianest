@@ -72,7 +72,7 @@ export default function HeroSection() {
     }
   };
 
-  const handleProcessLink = async (overrideUrl?: string) => {
+  const handleProcessLink = async (overrideUrl?: string, isSampleDemo: boolean = false) => {
     const targetUrl = (overrideUrl || url).trim();
 
     if (!targetUrl) {
@@ -90,6 +90,17 @@ export default function HeroSection() {
     setIsLoading(true);
     setErrorMsg(null);
     setMediaResult(null);
+
+    if (isSampleDemo) {
+      const isIg = targetUrl.includes("instagram.com");
+      const sample = isIg ? sampleMedia.instagram : sampleMedia.tiktok;
+      setMediaResult({
+        ...sample,
+        url: targetUrl,
+      });
+      setIsLoading(false);
+      return;
+    }
 
     try {
       const res = await fetch(`/api/download?url=${encodeURIComponent(targetUrl)}`);
@@ -111,22 +122,13 @@ export default function HeroSection() {
           images: json.data.images,
         });
       } else {
-        // Fallback demo result if API rate limits or offline
-        const isIg = targetUrl.includes("instagram.com");
-        const fallback = isIg ? sampleMedia.instagram : sampleMedia.tiktok;
-        setMediaResult({
-          ...fallback,
-          url: targetUrl,
-        });
+        setErrorMsg(json.error || t.hero.invalidUrl);
+        setMediaResult(null);
       }
     } catch (err) {
       console.error("API error:", err);
-      const isIg = targetUrl.includes("instagram.com");
-      const fallback = isIg ? sampleMedia.instagram : sampleMedia.tiktok;
-      setMediaResult({
-        ...fallback,
-        url: targetUrl,
-      });
+      setErrorMsg("Gagal terhubung ke server. Silakan coba beberapa saat lagi.");
+      setMediaResult(null);
     } finally {
       setIsLoading(false);
     }
@@ -241,6 +243,7 @@ export default function HeroSection() {
               onClick={() => {
                 setUrl(sampleMedia.tiktok.url);
                 setErrorMsg(null);
+                handleProcessLink(sampleMedia.tiktok.url, true);
               }}
               className="hover:text-indigo-600 bg-white/70 hover:bg-white px-2.5 py-1 rounded-full border border-slate-200/60 transition-colors shadow-2xs"
             >
@@ -251,6 +254,7 @@ export default function HeroSection() {
               onClick={() => {
                 setUrl(sampleMedia.instagram.url);
                 setErrorMsg(null);
+                handleProcessLink(sampleMedia.instagram.url, true);
               }}
               className="hover:text-pink-600 bg-white/70 hover:bg-white px-2.5 py-1 rounded-full border border-slate-200/60 transition-colors shadow-2xs"
             >

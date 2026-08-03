@@ -53,11 +53,26 @@ export async function GET(req: NextRequest) {
     }
 
     const data = await response.json();
+
+    const isIg = targetUrl.includes("instagram.com") || targetUrl.includes("instagr.am");
+
+    // Check if RapidAPI returned failure code (e.g. code: -1 for invalid or unsupported URLs like Instagram)
+    if (data.code !== undefined && data.code !== 0) {
+      return NextResponse.json(
+        {
+          error: isIg
+            ? "Layanan unduh Instagram saat ini tidak dapat memproses tautan ini. Pastikan akun tidak diprivat dan tautan valid."
+            : (data.msg || "Gagal mengambil media. Pastikan tautan TikTok valid dan publik.")
+        },
+        { status: 400 }
+      );
+    }
+
     const item = data.data || data;
 
-    if (!item) {
+    if (!item || (typeof item === "object" && item.code === -1) || (!item.play && !item.hdplay && !item.wmplay && (!item.images || item.images.length === 0))) {
       return NextResponse.json(
-        { error: "Could not fetch media details from URL" },
+        { error: "Tidak dapat menemukan data media pada tautan ini. Pastikan tautan publik." },
         { status: 404 }
       );
     }
@@ -75,8 +90,8 @@ export async function GET(req: NextRequest) {
     const thumbnail = item.cover || item.origin_cover || item.dynamic_cover || item.author?.avatar || item.author?.avatar_thumb || "https://images.unsplash.com/photo-1611162617213-7d7a39e9b1d7?q=80&w=800&auto=format&fit=crop";
 
     const result = {
-      platform: targetUrl.includes("instagram.com") ? "instagram" : "tiktok",
-      title: item.title || item.desc || "TikTok Video",
+      platform: isIg ? "instagram" : "tiktok",
+      title: item.title || item.desc || (isIg ? "Instagram Post" : "TikTok Video"),
       author: item.author?.nickname || item.author?.unique_id || "creator",
       thumbnail: thumbnail,
       duration: formattedDuration !== "00:00" ? formattedDuration : "00:30",
