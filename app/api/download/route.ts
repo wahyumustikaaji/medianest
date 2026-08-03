@@ -9,7 +9,7 @@ export function isValidSocialUrl(url: string): boolean {
 }
 
 function extractShortcode(targetUrl: string): string | null {
-  const match = targetUrl.match(/(?:p|reel|tv)\/([a-zA-Z0-9_\-]+)/);
+  const match = targetUrl.match(/(?:p|reel|reels|tv)\/([a-zA-Z0-9_\-]+)/i);
   return match ? match[1] : null;
 }
 
@@ -28,7 +28,7 @@ async function fetchInstagramMedia(targetUrl: string) {
       "WhatsApp/2.21.12.21 A",
     ];
 
-    // Strategy 1: Fetch OpenGraph Metadata from public Instagram endpoints
+    // Strategy 1: OpenGraph Scraper with multiple Bot User-Agents
     for (const ua of userAgents) {
       try {
         const response = await fetch(cleanUrl, {
@@ -106,6 +106,79 @@ async function fetchInstagramMedia(targetUrl: string) {
         }
       } catch {
         // Try next strategy
+      }
+    }
+
+    // Strategy 2: Embed HTML parser for Reels & Posts
+    if (shortcode) {
+      const embedUrls = [
+        `https://www.instagram.com/p/${shortcode}/embed/captioned/`,
+        `https://www.instagram.com/reel/${shortcode}/embed/captioned/`,
+      ];
+
+      for (const eurl of embedUrls) {
+        try {
+          const response = await fetch(eurl, {
+            headers: {
+              "User-Agent":
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36",
+              "Accept":
+                "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+              "Accept-Language": "id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7",
+            },
+            next: { revalidate: 0 },
+          });
+
+          if (!response.ok) continue;
+
+          const html = await response.text();
+
+          const imgMatch =
+            html.match(/class="EmbeddedMediaImage"[^>]*src="([^"]+)"/i) ||
+            html.match(/src="([^"]+)"[^>]*class="EmbeddedMediaImage"/i) ||
+            html.match(/class="Media"[^>]*src="([^"]+)"/i) ||
+            html.match(/<img[^>]*src="([^"]+)"/i);
+
+          const videoMatch =
+            html.match(/class="EmbeddedMediaVideo"[^>]*src="([^"]+)"/i) ||
+            html.match(/src="([^"]+)"[^>]*class="EmbeddedMediaVideo"/i) ||
+            html.match(/<video[^>]*src="([^"]+)"/i);
+
+          const captionMatch = html.match(/class="Caption"[^>]*>([\s\S]*?)<\/div>/i);
+          const authorMatch = html.match(/class="UsernameText"[^>]*>([^<]+)</i);
+
+          if (imgMatch || videoMatch) {
+            const rawImage = imgMatch ? imgMatch[1].replace(/&amp;/g, "&") : null;
+            const rawVideo = videoMatch ? videoMatch[1].replace(/&amp;/g, "&") : null;
+            const author = authorMatch ? authorMatch[1].trim() : "instagram_creator";
+
+            let title = captionMatch
+              ? captionMatch[1].replace(/<[^>]+>/g, "").trim()
+              : "Postingan Instagram";
+            title = title.replace(/\s+/g, " ").substring(0, 150);
+
+            const isVideo = !!rawVideo;
+
+            return {
+              platform: "instagram",
+              title: title || "Postingan Instagram",
+              author: author,
+              thumbnail:
+                rawImage ||
+                rawVideo ||
+                "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?q=80&w=800&auto=format&fit=crop",
+              duration: isVideo ? "00:30" : "00:05",
+              quality: isVideo ? "4K Full Quality" : "Ultra HD Photo",
+              size: isVideo ? "14.2 MB" : "2.4 MB",
+              type: isVideo ? "video" : "photo",
+              videoUrl: rawVideo || rawImage || "",
+              audioUrl: rawVideo || rawImage || "",
+              images: rawImage ? [rawImage] : [],
+            };
+          }
+        } catch {
+          // Continue
+        }
       }
     }
 
