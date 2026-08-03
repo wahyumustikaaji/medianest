@@ -47,16 +47,35 @@ export default function MediaPreviewCard({ data, onReset }: MediaPreviewCardProp
   const [downloadProgress, setDownloadProgress] = useState(0);
   const [copied, setCopied] = useState(false);
   const [downloadCompleted, setDownloadCompleted] = useState(false);
-  const [selectedImageIndex, setSelectedImageIndex] = useState(0);
-  const [imgSrc, setImgSrc] = useState(data.thumbnail || FALLBACK_THUMBNAIL);
 
   const imagesList = data.images && data.images.length > 0 ? data.images : [data.thumbnail];
   const isCarousel = data.type === "carousel" || imagesList.length > 1;
   const isPhoto = data.type === "photo" || isCarousel;
 
+  // Extract initial slide index from URL query param img_index (e.g. ?img_index=3 -> index 2)
+  const getInitialIndex = () => {
+    try {
+      if (data.url) {
+        const u = new URL(data.url);
+        const idxStr = u.searchParams.get("img_index");
+        if (idxStr) {
+          const parsed = parseInt(idxStr, 10);
+          if (!isNaN(parsed) && parsed >= 1 && parsed <= imagesList.length) {
+            return parsed - 1;
+          }
+        }
+      }
+    } catch {}
+    return 0;
+  };
+
+  const [selectedImageIndex, setSelectedImageIndex] = useState(getInitialIndex);
+  const [imgSrc, setImgSrc] = useState(() => imagesList[getInitialIndex()] || data.thumbnail || FALLBACK_THUMBNAIL);
+
   useEffect(() => {
-    setSelectedImageIndex(0);
-    setImgSrc(data.thumbnail || FALLBACK_THUMBNAIL);
+    const initIdx = getInitialIndex();
+    setSelectedImageIndex(initIdx);
+    setImgSrc(imagesList[initIdx] || data.thumbnail || FALLBACK_THUMBNAIL);
   }, [data]);
 
   const triggerBrowserDownload = (mediaUrl: string, ext: "mp4" | "mp3" | "jpg", customIndex?: number) => {
@@ -164,13 +183,13 @@ export default function MediaPreviewCard({ data, onReset }: MediaPreviewCardProp
       {/* Main Content Layout */}
       <div className="mt-6 flex flex-col sm:flex-row gap-6 items-start">
         {/* Media Thumbnail Container */}
-        <div className="relative group w-full sm:w-56 shrink-0 aspect-[4/5] rounded-2xl overflow-hidden bg-slate-900 shadow-md border border-slate-200/80 flex items-center justify-center">
+        <div className="relative group w-full sm:w-56 shrink-0 aspect-[4/5] rounded-2xl overflow-hidden bg-slate-950 shadow-md border border-slate-200/80 flex items-center justify-center p-1">
           <img
             src={imgSrc}
             alt={data.title}
             referrerPolicy="no-referrer"
             onError={() => setImgSrc(FALLBACK_THUMBNAIL)}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+            className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent flex items-end p-4">
             <span className="text-xs font-medium text-white/90 bg-black/40 backdrop-blur-md px-2.5 py-1 rounded-full flex items-center gap-1.5 border border-white/10">
