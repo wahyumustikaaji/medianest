@@ -11,7 +11,8 @@ import {
   Play, 
   FileCheck, 
   Layers, 
-  ShieldCheck
+  ShieldCheck,
+  Image as ImageIcon
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { useLanguage } from "@/lib/LanguageContext";
@@ -52,7 +53,9 @@ export default function MediaPreviewCard({ data, onReset }: MediaPreviewCardProp
     setImgSrc(data.thumbnail || FALLBACK_THUMBNAIL);
   }, [data.thumbnail]);
 
-  const triggerBrowserDownload = (mediaUrl: string, ext: "mp4" | "mp3") => {
+  const isPhoto = data.type === "photo";
+
+  const triggerBrowserDownload = (mediaUrl: string, ext: "mp4" | "mp3" | "jpg") => {
     const sanitizeName = (data.title || "MediaNest_Media")
       .replace(/[^a-zA-Z0-9_\- ]/g, "")
       .trim()
@@ -67,8 +70,9 @@ export default function MediaPreviewCard({ data, onReset }: MediaPreviewCardProp
   };
 
   const handleDownload = (type: "hd" | "audio") => {
-    const targetMediaUrl = (type === "hd" ? (data.videoUrl || FALLBACK_VIDEO) : (data.audioUrl || FALLBACK_AUDIO));
-    const ext = type === "hd" ? "mp4" : "mp3";
+    const defaultMedia = isPhoto ? (data.thumbnail || FALLBACK_THUMBNAIL) : FALLBACK_VIDEO;
+    const targetMediaUrl = (type === "hd" ? (data.videoUrl || defaultMedia) : (data.audioUrl || FALLBACK_AUDIO));
+    const ext = type === "hd" ? (isPhoto ? "jpg" : "mp4") : "mp3";
 
     setDownloading(true);
     setDownloadProgress(0);
@@ -152,8 +156,17 @@ export default function MediaPreviewCard({ data, onReset }: MediaPreviewCardProp
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent flex items-end p-4">
             <span className="text-xs font-medium text-white/90 bg-black/40 backdrop-blur-md px-2.5 py-1 rounded-full flex items-center gap-1.5 border border-white/10">
-              <Play className="w-3 h-3 fill-white" />
-              {data.duration}
+              {isPhoto ? (
+                <>
+                  <ImageIcon className="w-3 h-3 text-white" />
+                  <span>Foto</span>
+                </>
+              ) : (
+                <>
+                  <Play className="w-3 h-3 fill-white" />
+                  <span>{data.duration}</span>
+                </>
+              )}
             </span>
           </div>
 
@@ -183,7 +196,7 @@ export default function MediaPreviewCard({ data, onReset }: MediaPreviewCardProp
                 {data.size}
               </div>
               <div className="bg-slate-100/80 text-slate-700 px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-200/60">
-                MP4 Video
+                {isPhoto ? t.mediaPreview.photoFormat : "MP4 Video"}
               </div>
             </div>
           </div>
@@ -216,24 +229,26 @@ export default function MediaPreviewCard({ data, onReset }: MediaPreviewCardProp
               </motion.div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className={`grid ${isPhoto ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2"} gap-2.5`}>
               <button
                 onClick={() => handleDownload("hd")}
                 disabled={downloading}
                 className="w-full py-3.5 px-4 rounded-2xl btn-gradient text-white text-sm font-semibold shadow-lg shadow-indigo-500/20 hover:shadow-indigo-500/35 hover:-translate-y-0.5 active:translate-y-0 transition-all flex items-center justify-center gap-2 group disabled:opacity-75"
               >
                 <Download className="w-4 h-4 group-hover:scale-110 transition-transform" />
-                <span>{t.mediaPreview.downloadHd}</span>
+                <span>{isPhoto ? t.mediaPreview.downloadPhoto : t.mediaPreview.downloadHd}</span>
               </button>
 
-              <button
-                onClick={() => handleDownload("audio")}
-                disabled={downloading}
-                className="w-full py-3.5 px-4 rounded-2xl bg-slate-900 text-white hover:bg-slate-800 text-sm font-semibold shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all flex items-center justify-center gap-2 disabled:opacity-75"
-              >
-                <Music className="w-4 h-4 text-pink-400" />
-                <span>{t.mediaPreview.downloadMp3}</span>
-              </button>
+              {!isPhoto && (
+                <button
+                  onClick={() => handleDownload("audio")}
+                  disabled={downloading}
+                  className="w-full py-3.5 px-4 rounded-2xl bg-slate-900 text-white hover:bg-slate-800 text-sm font-semibold shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all flex items-center justify-center gap-2 disabled:opacity-75"
+                >
+                  <Music className="w-4 h-4 text-pink-400" />
+                  <span>{t.mediaPreview.downloadMp3}</span>
+                </button>
+              )}
             </div>
 
             <button

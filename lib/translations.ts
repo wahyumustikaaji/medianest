@@ -36,6 +36,8 @@ export interface TranslationSchema {
     noWatermark: string;
     downloadAnother: string;
     downloadHd: string;
+    downloadPhoto: string;
+    photoFormat: string;
     downloadMp3: string;
     copyLink: string;
     copied: string;
@@ -147,6 +149,8 @@ export const translations: Record<Language, TranslationSchema> = {
       noWatermark: "Siap Tanpa Watermark",
       downloadAnother: "Unduh Lainnya",
       downloadHd: "Unduh Video HD",
+      downloadPhoto: "Unduh Foto HD",
+      photoFormat: "Foto JPG / HD",
       downloadMp3: "Unduh Audio (MP3)",
       copyLink: "Salin Tautan Langsung",
       copied: "Tautan Berhasil Disalin!",
@@ -336,6 +340,8 @@ export const translations: Record<Language, TranslationSchema> = {
       noWatermark: "No Watermark Ready",
       downloadAnother: "Download Another",
       downloadHd: "Download HD Video",
+      downloadPhoto: "Download HD Photo",
+      photoFormat: "JPG / HD Photo",
       downloadMp3: "Download Audio (MP3)",
       copyLink: "Copy Original Direct Link",
       copied: "Direct Link Copied!",
@@ -525,6 +531,8 @@ export const translations: Record<Language, TranslationSchema> = {
       noWatermark: "已无水印准备就绪",
       downloadAnother: "下载其他",
       downloadHd: "下载高清视频",
+      downloadPhoto: "下载高清照片",
+      photoFormat: "JPG / 高清照片",
       downloadMp3: "下载音频 (MP3)",
       copyLink: "复制原始直链",
       copied: "直链复制成功！",
