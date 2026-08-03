@@ -8,16 +8,27 @@ export function isValidSocialUrl(url: string): boolean {
   return tiktokRegex.test(trimmed) || igRegex.test(trimmed);
 }
 
+function extractShortcode(targetUrl: string): string | null {
+  const match = targetUrl.match(/(?:p|reel|tv)\/([a-zA-Z0-9_\-]+)/);
+  return match ? match[1] : null;
+}
+
 async function fetchInstagramMedia(targetUrl: string) {
   try {
-    const cleanUrl = targetUrl.split("?")[0].replace(/\/$/, "") + "/";
+    const shortcode = extractShortcode(targetUrl);
+    const cleanUrl = shortcode
+      ? `https://www.instagram.com/p/${shortcode}/`
+      : targetUrl.split("?")[0].replace(/\/$/, "") + "/";
 
     const userAgents = [
       "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
       "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+      "Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)",
+      "Twitterbot/1.0",
       "WhatsApp/2.21.12.21 A",
     ];
 
+    // Strategy 1: Fetch OpenGraph Metadata from public Instagram endpoints
     for (const ua of userAgents) {
       try {
         const response = await fetch(cleanUrl, {
@@ -94,9 +105,10 @@ async function fetchInstagramMedia(targetUrl: string) {
           };
         }
       } catch {
-        // Try next User-Agent
+        // Try next strategy
       }
     }
+
     return null;
   } catch {
     return null;
@@ -109,16 +121,16 @@ export async function GET(req: NextRequest) {
 
   if (!targetUrl) {
     return NextResponse.json(
-      { error: "URL parameter is required" },
-      { status: 400 }
+      { success: false, error: "Tautan URL wajib diisi." },
+      { status: 200 }
     );
   }
 
   // Strict URL Validation Check
   if (!isValidSocialUrl(targetUrl)) {
     return NextResponse.json(
-      { error: "Invalid URL. Must be a valid TikTok or Instagram link." },
-      { status: 400 }
+      { success: false, error: "Tautan tidak valid. Masukkan tautan TikTok atau Instagram yang benar." },
+      { status: 200 }
     );
   }
 
@@ -132,10 +144,11 @@ export async function GET(req: NextRequest) {
     } else {
       return NextResponse.json(
         {
+          success: false,
           error:
-            "Tidak dapat mengambil media dari tautan Instagram ini. Pastikan tautan publik, belum dihapus, dan tidak diprivat.",
+            "Tautan Instagram ini bersifat privat, telah dihapus, atau memerlukan akun publik untuk diunduh. Silakan pastikan akun bersifat publik.",
         },
-        { status: 400 }
+        { status: 200 }
       );
     }
   }
@@ -161,8 +174,8 @@ export async function GET(req: NextRequest) {
       const errorText = await response.text();
       console.error("RapidAPI Error:", response.status, errorText);
       return NextResponse.json(
-        { error: `API request failed with status ${response.status}` },
-        { status: response.status }
+        { success: false, error: `Gagal menghubungi server TikTok (Status ${response.status}).` },
+        { status: 200 }
       );
     }
 
@@ -170,8 +183,8 @@ export async function GET(req: NextRequest) {
 
     if (data.code !== undefined && data.code !== 0) {
       return NextResponse.json(
-        { error: data.msg || "Gagal mengambil media. Pastikan tautan TikTok valid dan publik." },
-        { status: 400 }
+        { success: false, error: data.msg || "Gagal mengambil media TikTok. Pastikan tautan valid dan publik." },
+        { status: 200 }
       );
     }
 
@@ -179,8 +192,8 @@ export async function GET(req: NextRequest) {
 
     if (!item || (typeof item === "object" && item.code === -1) || (!item.play && !item.hdplay && !item.wmplay && (!item.images || item.images.length === 0))) {
       return NextResponse.json(
-        { error: "Tidak dapat menemukan data media pada tautan ini. Pastikan tautan publik." },
-        { status: 404 }
+        { success: false, error: "Tidak dapat menemukan media pada tautan ini. Pastikan postingan publik." },
+        { status: 200 }
       );
     }
 
@@ -214,6 +227,6 @@ export async function GET(req: NextRequest) {
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Internal server error";
     console.error("Download route error:", err);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ success: false, error: message }, { status: 200 });
   }
 }
