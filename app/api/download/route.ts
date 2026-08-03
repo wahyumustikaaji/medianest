@@ -163,15 +163,49 @@ async function fetchInstagramMedia(targetUrl: string) {
           cleanInstagramUrl(m[1].replace(/&amp;/g, "&"))
         );
 
-        const displayUrls = [
-          ...html.matchAll(/"display_url":"([^"]+)"/g),
-        ].map((m) =>
-          cleanInstagramUrl(m[1].replace(/\\u0026/g, "&").replace(/\\/g, ""))
-        );
+        const cdnMatches = [
+          ...html.matchAll(/https:\\\/\\\/scontent[^\s"'\\]+/gi),
+        ].concat([
+          ...html.matchAll(/https:\/\/scontent[^\s"'\\]+/gi),
+        ]);
 
-        const allImages = Array.from(
-          new Set([...ogImages, ...displayUrls])
-        ).filter((u) => u.startsWith("http"));
+        const extractedImages: string[] = [];
+        const seenIds = new Set<string>();
+
+        // Include og:images first
+        for (const og of ogImages) {
+          if (og && og.startsWith("http")) {
+            const mediaIdMatch = og.match(/\/([0-9]+_[0-9]+_[0-9]+_n\.)/);
+            const key = mediaIdMatch ? mediaIdMatch[1] : og.split("?")[0];
+            if (!seenIds.has(key)) {
+              seenIds.add(key);
+              extractedImages.push(og);
+            }
+          }
+        }
+
+        // Include JSON embedded CDN images
+        for (const m of cdnMatches) {
+          let u = m[0].replace(/\\u0026/g, "&").replace(/\\/g, "");
+          u = u.replace(/["'\\]+$/, "");
+          if (
+            u.startsWith("http") &&
+            u.includes("cdninstagram.com") &&
+            !u.includes("s150x150") &&
+            !u.includes("s320x320") &&
+            !u.includes("s100x100") &&
+            (u.includes("t51.") || u.includes("t50.") || u.includes("_n.jpg") || u.includes("_n.heic") || u.includes("_n.webp"))
+          ) {
+            const mediaIdMatch = u.match(/\/([0-9]+_[0-9]+_[0-9]+_n\.)/);
+            const key = mediaIdMatch ? mediaIdMatch[1] : u.split("?")[0];
+            if (!seenIds.has(key)) {
+              seenIds.add(key);
+              extractedImages.push(u);
+            }
+          }
+        }
+
+        const allImages = extractedImages;
 
         const ogTitle =
           html.match(/property="og:title"[^>]*content="([^"]+)"/i) ||
