@@ -47,20 +47,25 @@ export default function MediaPreviewCard({ data, onReset }: MediaPreviewCardProp
   const [downloadProgress, setDownloadProgress] = useState(0);
   const [copied, setCopied] = useState(false);
   const [downloadCompleted, setDownloadCompleted] = useState(false);
+  const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [imgSrc, setImgSrc] = useState(data.thumbnail || FALLBACK_THUMBNAIL);
 
+  const imagesList = data.images && data.images.length > 0 ? data.images : [data.thumbnail];
+  const isCarousel = data.type === "carousel" || imagesList.length > 1;
+  const isPhoto = data.type === "photo" || isCarousel;
+
   useEffect(() => {
+    setSelectedImageIndex(0);
     setImgSrc(data.thumbnail || FALLBACK_THUMBNAIL);
-  }, [data.thumbnail]);
+  }, [data]);
 
-  const isPhoto = data.type === "photo";
-
-  const triggerBrowserDownload = (mediaUrl: string, ext: "mp4" | "mp3" | "jpg") => {
+  const triggerBrowserDownload = (mediaUrl: string, ext: "mp4" | "mp3" | "jpg", customIndex?: number) => {
     const sanitizeName = (data.title || "MediaNest_Media")
       .replace(/[^a-zA-Z0-9_\- ]/g, "")
       .trim()
       .substring(0, 30);
-    const filename = `${sanitizeName || "MediaNest"}.${ext}`;
+    const indexSuffix = customIndex !== undefined && isCarousel ? `_Slide${customIndex + 1}` : "";
+    const filename = `${sanitizeName || "MediaNest"}${indexSuffix}.${ext}`;
 
     // Handle Base64 Data URIs directly on client-side to prevent HTTP 431 (URL/Header too long)
     if (mediaUrl.startsWith("data:")) {
@@ -80,9 +85,11 @@ export default function MediaPreviewCard({ data, onReset }: MediaPreviewCardProp
     window.location.href = proxyUrl;
   };
 
-  const handleDownload = (type: "hd" | "audio") => {
-    const defaultMedia = isPhoto ? (data.thumbnail || FALLBACK_THUMBNAIL) : FALLBACK_VIDEO;
-    const targetMediaUrl = (type === "hd" ? (data.videoUrl || defaultMedia) : (data.audioUrl || FALLBACK_AUDIO));
+  const handleDownload = (type: "hd" | "audio", targetIndex?: number) => {
+    const activeIdx = targetIndex !== undefined ? targetIndex : selectedImageIndex;
+    const currentSlide = imagesList[activeIdx] || data.thumbnail || FALLBACK_THUMBNAIL;
+    const defaultMedia = isPhoto ? currentSlide : FALLBACK_VIDEO;
+    const targetMediaUrl = (type === "hd" ? (data.videoUrl && !isPhoto ? data.videoUrl : defaultMedia) : (data.audioUrl || FALLBACK_AUDIO));
     const ext = type === "hd" ? (isPhoto ? "jpg" : "mp4") : "mp3";
 
     setDownloading(true);
@@ -90,7 +97,7 @@ export default function MediaPreviewCard({ data, onReset }: MediaPreviewCardProp
     setDownloadCompleted(false);
 
     // Trigger browser attachment download
-    triggerBrowserDownload(targetMediaUrl, ext);
+    triggerBrowserDownload(targetMediaUrl, ext, activeIdx);
 
     // Progress bar animation feedback
     const interval = setInterval(() => {
@@ -108,7 +115,7 @@ export default function MediaPreviewCard({ data, onReset }: MediaPreviewCardProp
   };
 
   const handleCopy = () => {
-    const textToCopy = data.videoUrl || data.url;
+    const textToCopy = (isPhoto ? imagesList[selectedImageIndex] : data.videoUrl) || data.url;
     navigator.clipboard.writeText(textToCopy);
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
@@ -170,7 +177,7 @@ export default function MediaPreviewCard({ data, onReset }: MediaPreviewCardProp
               {isPhoto ? (
                 <>
                   <ImageIcon className="w-3 h-3 text-white" />
-                  <span>Foto</span>
+                  <span>{isCarousel ? `Carousel (${imagesList.length} Foto)` : "Foto"}</span>
                 </>
               ) : (
                 <>
@@ -181,10 +188,10 @@ export default function MediaPreviewCard({ data, onReset }: MediaPreviewCardProp
             </span>
           </div>
 
-          {data.type === "carousel" && (
+          {isCarousel && (
             <div className="absolute top-3 right-3 bg-black/60 backdrop-blur-md text-white text-[11px] font-medium px-2.5 py-1 rounded-full flex items-center gap-1 border border-white/10">
               <Layers className="w-3 h-3" />
-              Carousel
+              Carousel ({imagesList.length})
             </div>
           )}
         </div>
@@ -207,9 +214,40 @@ export default function MediaPreviewCard({ data, onReset }: MediaPreviewCardProp
                 {data.size}
               </div>
               <div className="bg-slate-100/80 text-slate-700 px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-200/60">
-                {isPhoto ? t.mediaPreview.photoFormat : "MP4 Video"}
+                {isPhoto ? (isCarousel ? "Carousel Gallery" : t.mediaPreview.photoFormat) : "MP4 Video"}
               </div>
             </div>
+
+            {/* Carousel Slide Selector Bar */}
+            {imagesList.length > 1 && (
+              <div className="mt-4 p-3 bg-slate-50 rounded-2xl border border-slate-200/80">
+                <p className="text-xs font-semibold text-slate-600 mb-2 flex items-center justify-between">
+                  <span className="flex items-center gap-1.5">
+                    <Layers className="w-3.5 h-3.5 text-indigo-600" />
+                    Pilih Slide Foto ({selectedImageIndex + 1} dari {imagesList.length})
+                  </span>
+                </p>
+                <div className="flex flex-wrap items-center gap-1.5 max-h-24 overflow-y-auto">
+                  {imagesList.map((img, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => {
+                        setSelectedImageIndex(idx);
+                        setImgSrc(img);
+                      }}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border ${
+                        selectedImageIndex === idx
+                          ? "bg-indigo-600 text-white border-indigo-600 shadow-sm scale-105"
+                          : "bg-white text-slate-700 hover:bg-slate-100 border-slate-200"
+                      }`}
+                    >
+                      Slide {idx + 1}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Download Buttons Section */}
@@ -240,17 +278,23 @@ export default function MediaPreviewCard({ data, onReset }: MediaPreviewCardProp
               </motion.div>
             )}
 
-            <div className={`grid ${isPhoto ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2"} gap-2.5`}>
+            <div className={`grid ${isPhoto && !data.audioUrl ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2"} gap-2.5`}>
               <button
                 onClick={() => handleDownload("hd")}
                 disabled={downloading}
                 className="w-full py-3.5 px-4 rounded-2xl btn-gradient text-white text-sm font-semibold shadow-lg shadow-indigo-500/20 hover:shadow-indigo-500/35 hover:-translate-y-0.5 active:translate-y-0 transition-all flex items-center justify-center gap-2 group disabled:opacity-75"
               >
                 <Download className="w-4 h-4 group-hover:scale-110 transition-transform" />
-                <span>{isPhoto ? t.mediaPreview.downloadPhoto : t.mediaPreview.downloadHd}</span>
+                <span>
+                  {isCarousel
+                    ? `Unduh Slide ${selectedImageIndex + 1} HD`
+                    : isPhoto
+                    ? t.mediaPreview.downloadPhoto
+                    : t.mediaPreview.downloadHd}
+                </span>
               </button>
 
-              {!isPhoto && (
+              {(!isPhoto || data.audioUrl) && (
                 <button
                   onClick={() => handleDownload("audio")}
                   disabled={downloading}

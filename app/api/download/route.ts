@@ -29,8 +29,8 @@ async function fetchInstagramMedia(targetUrl: string) {
       : targetUrl.split("?")[0].replace(/\/$/, "") + "/";
 
     const userAgents = [
-      "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
       "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+      "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
       "Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)",
       "Twitterbot/1.0",
       "WhatsApp/2.21.12.21 A",
@@ -57,9 +57,25 @@ async function fetchInstagramMedia(targetUrl: string) {
           html.match(/content="([^"]+)"[^>]*property="og:video"/i) ||
           html.match(/property="og:video:secure_url"[^>]*content="([^"]+)"/i);
 
-        const ogImage =
-          html.match(/property="og:image"[^>]*content="([^"]+)"/i) ||
-          html.match(/content="([^"]+)"[^>]*property="og:image"/i);
+        const ogImageMatches = [
+          ...html.matchAll(/<meta[^>]*property="og:image"[^>]*content="([^"]+)"/gi),
+        ].concat([
+          ...html.matchAll(/<meta[^>]*content="([^"]+)"[^>]*property="og:image"/gi),
+        ]);
+
+        const ogImages = ogImageMatches.map((m) =>
+          cleanInstagramUrl(m[1].replace(/&amp;/g, "&"))
+        );
+
+        const displayUrls = [
+          ...html.matchAll(/"display_url":"([^"]+)"/g),
+        ].map((m) =>
+          cleanInstagramUrl(m[1].replace(/\\u0026/g, "&").replace(/\\/g, ""))
+        );
+
+        const allImages = Array.from(
+          new Set([...ogImages, ...displayUrls])
+        ).filter((u) => u.startsWith("http"));
 
         const ogTitle =
           html.match(/property="og:title"[^>]*content="([^"]+)"/i) ||
@@ -69,9 +85,9 @@ async function fetchInstagramMedia(targetUrl: string) {
           html.match(/property="og:description"[^>]*content="([^"]+)"/i) ||
           html.match(/content="([^"]+)"[^>]*property="og:description"/i);
 
-        if (ogImage || ogVideo) {
+        if (allImages.length > 0 || ogVideo) {
           const rawVideo = ogVideo ? cleanInstagramUrl(ogVideo[1].replace(/&amp;/g, "&")) : null;
-          const rawImage = ogImage ? cleanInstagramUrl(ogImage[1].replace(/&amp;/g, "&")) : null;
+          const rawImage = allImages.length > 0 ? allImages[0] : null;
 
           let rawTitle = ogTitle
             ? ogTitle[1]
@@ -95,6 +111,7 @@ async function fetchInstagramMedia(targetUrl: string) {
             .trim();
 
           const isVideo = !!rawVideo;
+          const isCarousel = allImages.length > 1;
 
           return {
             platform: "instagram",
@@ -104,12 +121,12 @@ async function fetchInstagramMedia(targetUrl: string) {
               rawImage ||
               "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?q=80&w=800&auto=format&fit=crop",
             duration: isVideo ? "00:30" : "00:05",
-            quality: isVideo ? "4K Full Quality" : "Ultra HD Photo",
-            size: isVideo ? "14.2 MB" : "2.4 MB",
-            type: isVideo ? "video" : "photo",
+            quality: isVideo ? "4K Full Quality" : (isCarousel ? `Carousel (${allImages.length} Foto)` : "Ultra HD Photo"),
+            size: isVideo ? "14.2 MB" : `${(allImages.length * 1.8).toFixed(1)} MB`,
+            type: isVideo ? "video" : (isCarousel ? "carousel" : "photo"),
             videoUrl: rawVideo || rawImage || "",
             audioUrl: rawVideo || rawImage || "",
-            images: rawImage ? [rawImage] : [],
+            images: allImages.length > 0 ? allImages : (rawImage ? [rawImage] : []),
           };
         }
       } catch {
