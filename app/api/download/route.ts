@@ -21,6 +21,105 @@ function cleanInstagramUrl(url: string | null): string {
   return clean;
 }
 
+async function fetchTikTokMedia(targetUrl: string) {
+  // Strategy 1: TikWM Free API (No Rate Limit / Key Required)
+  try {
+    const tikwmUrl = `https://www.tikwm.com/api/?url=${encodeURIComponent(targetUrl)}&hd=1`;
+    const response = await fetch(tikwmUrl, {
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36",
+        "Referer": "https://www.tikwm.com/",
+      },
+      next: { revalidate: 0 },
+    });
+
+    if (response.ok) {
+      const json = await response.json();
+      if (json.code === 0 && json.data) {
+        const item = json.data;
+        const durationSeconds = item.duration || 0;
+        const mins = Math.floor(durationSeconds / 60);
+        const secs = durationSeconds % 60;
+        const formattedDuration = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+        const isCarousel = Array.isArray(item.images) && item.images.length > 0;
+        const videoUrl = item.hdplay || item.play || item.wmplay || "";
+        const audioUrl = item.music || item.music_info?.play || item.play || "";
+
+        return {
+          platform: "tiktok" as const,
+          title: item.title || "TikTok Video",
+          author: item.author?.nickname || item.author?.unique_id || "creator",
+          thumbnail:
+            item.cover ||
+            item.origin_cover ||
+            "https://images.unsplash.com/photo-1611162617213-7d7a39e9b1d7?q=80&w=800&auto=format&fit=crop",
+          duration: formattedDuration !== "00:00" ? formattedDuration : "00:30",
+          quality: item.hdplay ? "1080p Ultra HD" : "720p HD",
+          size: item.size ? `${(item.size / (1024 * 1024)).toFixed(1)} MB` : "14.5 MB",
+          type: isCarousel ? ("carousel" as const) : ("video" as const),
+          videoUrl: videoUrl,
+          audioUrl: audioUrl,
+          images: item.images || [],
+        };
+      }
+    }
+  } catch (err) {
+    console.error("TikWM free API error:", err);
+  }
+
+  // Strategy 2: RapidAPI Fallback
+  const apiKey = process.env.RAPID_API || "5d18a78f00mshf89f3858773e466p13abb1jsn3582e6d1c7d4";
+  try {
+    const apiUrl = `https://tiktok-video-no-watermark2.p.rapidapi.com/?url=${encodeURIComponent(
+      targetUrl
+    )}&hd=1`;
+    const response = await fetch(apiUrl, {
+      method: "GET",
+      headers: {
+        "x-rapidapi-key": apiKey,
+        "x-rapidapi-host": "tiktok-video-no-watermark2.p.rapidapi.com",
+      },
+      next: { revalidate: 0 },
+    });
+
+    if (response.ok) {
+      const data = await response.json();
+      if (data.code === 0 && data.data) {
+        const item = data.data;
+        const durationSeconds = item.duration || 0;
+        const mins = Math.floor(durationSeconds / 60);
+        const secs = durationSeconds % 60;
+        const formattedDuration = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+        const isCarousel = Array.isArray(item.images) && item.images.length > 0;
+        const videoUrl = item.hdplay || item.play || item.wmplay || "";
+        const audioUrl = item.music || item.music_info?.play || item.play || "";
+
+        return {
+          platform: "tiktok" as const,
+          title: item.title || item.desc || "TikTok Video",
+          author: item.author?.nickname || item.author?.unique_id || "creator",
+          thumbnail:
+            item.cover ||
+            item.origin_cover ||
+            "https://images.unsplash.com/photo-1611162617213-7d7a39e9b1d7?q=80&w=800&auto=format&fit=crop",
+          duration: formattedDuration !== "00:00" ? formattedDuration : "00:30",
+          quality: item.hdplay ? "1080p Ultra HD" : "720p HD",
+          size: item.size ? `${(item.size / (1024 * 1024)).toFixed(1)} MB` : "14.5 MB",
+          type: isCarousel ? ("carousel" as const) : ("video" as const),
+          videoUrl: videoUrl,
+          audioUrl: audioUrl,
+          images: item.images || [],
+        };
+      }
+    }
+  } catch (err) {
+    console.error("RapidAPI TikTok error:", err);
+  }
+
+  return null;
+}
+
 async function fetchInstagramMedia(targetUrl: string) {
   try {
     const shortcode = extractShortcode(targetUrl);
@@ -114,19 +213,23 @@ async function fetchInstagramMedia(targetUrl: string) {
           const isCarousel = allImages.length > 1;
 
           return {
-            platform: "instagram",
+            platform: "instagram" as const,
             title: rawTitle,
             author: authorName,
             thumbnail:
               rawImage ||
               "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?q=80&w=800&auto=format&fit=crop",
             duration: isVideo ? "00:30" : "00:05",
-            quality: isVideo ? "4K Full Quality" : (isCarousel ? `Carousel (${allImages.length} Foto)` : "Ultra HD Photo"),
+            quality: isVideo
+              ? "4K Full Quality"
+              : isCarousel
+              ? `Carousel (${allImages.length} Foto)`
+              : "Ultra HD Photo",
             size: isVideo ? "14.2 MB" : `${(allImages.length * 1.8).toFixed(1)} MB`,
-            type: isVideo ? "video" : (isCarousel ? "carousel" : "photo"),
+            type: isVideo ? ("video" as const) : isCarousel ? ("carousel" as const) : ("photo" as const),
             videoUrl: rawVideo || rawImage || "",
             audioUrl: rawVideo || rawImage || "",
-            images: allImages.length > 0 ? allImages : (rawImage ? [rawImage] : []),
+            images: allImages.length > 0 ? allImages : rawImage ? [rawImage] : [],
           };
         }
       } catch {
@@ -185,7 +288,7 @@ async function fetchInstagramMedia(targetUrl: string) {
             const isVideo = !!rawVideo;
 
             return {
-              platform: "instagram",
+              platform: "instagram" as const,
               title: title || "Postingan Instagram",
               author: author,
               thumbnail:
@@ -195,7 +298,7 @@ async function fetchInstagramMedia(targetUrl: string) {
               duration: isVideo ? "00:30" : "00:05",
               quality: isVideo ? "4K Full Quality" : "Ultra HD Photo",
               size: isVideo ? "14.2 MB" : "2.4 MB",
-              type: isVideo ? "video" : "photo",
+              type: isVideo ? ("video" as const) : ("photo" as const),
               videoUrl: rawVideo || rawImage || "",
               audioUrl: rawVideo || rawImage || "",
               images: rawImage ? [rawImage] : [],
@@ -251,80 +354,19 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  // Handle TikTok URLs using RapidAPI TikTok No Watermark
-  const apiKey = process.env.RAPID_API || "5d18a78f00mshf89f3858773e466p13abb1jsn3582e6d1c7d4";
+  // Handle TikTok URLs using TikWM API + RapidAPI Fallback
+  const tiktokMedia = await fetchTikTokMedia(targetUrl);
 
-  try {
-    const apiUrl = `https://tiktok-video-no-watermark2.p.rapidapi.com/?url=${encodeURIComponent(
-      targetUrl
-    )}&hd=1`;
-
-    const response = await fetch(apiUrl, {
-      method: "GET",
-      headers: {
-        "x-rapidapi-key": apiKey,
-        "x-rapidapi-host": "tiktok-video-no-watermark2.p.rapidapi.com",
-      },
-      next: { revalidate: 0 },
-    });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error("RapidAPI Error:", response.status, errorText);
-      return NextResponse.json(
-        { success: false, error: `Gagal menghubungi server TikTok (Status ${response.status}).` },
-        { status: 200 }
-      );
-    }
-
-    const data = await response.json();
-
-    if (data.code !== undefined && data.code !== 0) {
-      return NextResponse.json(
-        { success: false, error: data.msg || "Gagal mengambil media TikTok. Pastikan tautan valid dan publik." },
-        { status: 200 }
-      );
-    }
-
-    const item = data.data || data;
-
-    if (!item || (typeof item === "object" && item.code === -1) || (!item.play && !item.hdplay && !item.wmplay && (!item.images || item.images.length === 0))) {
-      return NextResponse.json(
-        { success: false, error: "Tidak dapat menemukan media pada tautan ini. Pastikan postingan publik." },
-        { status: 200 }
-      );
-    }
-
-    // Format duration from seconds to MM:SS
-    const durationSeconds = item.duration || 0;
-    const mins = Math.floor(durationSeconds / 60);
-    const secs = durationSeconds % 60;
-    const formattedDuration = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
-
-    // Extract video, audio, and thumbnail URLs
-    const videoUrl = item.hdplay || item.play || item.wmplay || "";
-    const audioUrl = item.music || item.music_info?.play || item.play || "";
-    const isCarousel = Array.isArray(item.images) && item.images.length > 0;
-    const thumbnail = item.cover || item.origin_cover || item.dynamic_cover || item.author?.avatar || item.author?.avatar_thumb || "https://images.unsplash.com/photo-1611162617213-7d7a39e9b1d7?q=80&w=800&auto=format&fit=crop";
-
-    const result = {
-      platform: "tiktok",
-      title: item.title || item.desc || "TikTok Video",
-      author: item.author?.nickname || item.author?.unique_id || "creator",
-      thumbnail: thumbnail,
-      duration: formattedDuration !== "00:00" ? formattedDuration : "00:30",
-      quality: item.hdplay ? "1080p Ultra HD" : "720p HD",
-      size: item.size ? `${(item.size / (1024 * 1024)).toFixed(1)} MB` : "14.5 MB",
-      type: isCarousel ? "carousel" : "video",
-      videoUrl: videoUrl,
-      audioUrl: audioUrl,
-      images: item.images || [],
-    };
-
-    return NextResponse.json({ success: true, data: result });
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Internal server error";
-    console.error("Download route error:", err);
-    return NextResponse.json({ success: false, error: message }, { status: 200 });
+  if (tiktokMedia) {
+    return NextResponse.json({ success: true, data: tiktokMedia });
   }
+
+  return NextResponse.json(
+    {
+      success: false,
+      error:
+        "Tautan TikTok ini tidak dapat diproses atau bersifat privat. Silakan pastikan akun dan video bersifat publik.",
+    },
+    { status: 200 }
+  );
 }
