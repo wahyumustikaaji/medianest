@@ -15,10 +15,7 @@ function extractShortcode(targetUrl: string): string | null {
 
 function cleanInstagramUrl(url: string | null): string {
   if (!url) return "";
-  // Strip Instagram CDN cropping transform parameters (stp=c288.0.864.864a_...)
-  let clean = url.replace(/stp=[^&]+&?/gi, "");
-  clean = clean.replace(/\?&/, "?").replace(/&&/, "&").replace(/&\s*$/, "");
-  return clean;
+  return url.trim();
 }
 
 async function fetchTikTokMedia(targetUrl: string) {
