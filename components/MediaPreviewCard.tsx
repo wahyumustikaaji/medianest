@@ -61,6 +61,17 @@ export default function MediaPreviewCard({ data, onReset }: MediaPreviewCardProp
       .trim()
       .substring(0, 30);
     const filename = `${sanitizeName || "MediaNest"}.${ext}`;
+
+    // Handle Base64 Data URIs directly on client-side to prevent HTTP 431 (URL/Header too long)
+    if (mediaUrl.startsWith("data:")) {
+      const a = document.createElement("a");
+      a.href = mediaUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      return;
+    }
     
     // Direct proxy download URL for attachment stream
     const proxyUrl = `/api/file-download?url=${encodeURIComponent(mediaUrl)}&filename=${encodeURIComponent(filename)}`;
